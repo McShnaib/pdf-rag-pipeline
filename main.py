@@ -9,6 +9,7 @@ from vector_db import QdrantStorage
 import os
 from dotenv import load_dotenv
 import google.generativeai as genai
+import datetime
 
 load_dotenv()
 
@@ -20,7 +21,12 @@ inngest_client = inngest.Inngest(
 
 @inngest_client.create_function(
     fn_id="Ingest PDF",
-    trigger=inngest.TriggerEvent(event="rag/ingest_pdf")
+    trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
+    rate_limit=inngest.RateLimit(
+        limit=1,
+        period=datetime.timedelta(hours=1),
+        key="event.data.source_id",
+    ),
 )
 async def ingest_pdf(ctx: inngest.Context):
     pdf_path = ctx.event.data["pdf_path"]
@@ -51,7 +57,13 @@ async def ingest_pdf(ctx: inngest.Context):
 
 @inngest_client.create_function(
     fn_id="Query PDF",
-    trigger=inngest.TriggerEvent(event="rag/query_pdf_ai")
+    trigger=inngest.TriggerEvent(event="rag/query_pdf_ai"),
+    throttle=inngest.Throttle(
+        limit=10,
+        period=datetime.timedelta(seconds=60),
+        key="event.data.user_id",
+        burst=3,
+    ),
 )
 async def query_pdf_ai(ctx: inngest.Context):
     def _search(question: str, top_k: int = 5):
