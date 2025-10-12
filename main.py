@@ -21,26 +21,27 @@ async def ingest_pdf(ctx: inngest.Context):
     pdf_path = ctx.event.data["pdf_path"]
     source_id = ctx.event.data.get("source_id", pdf_path)
     
-    def _load(pdf_path: str, source_id: str) -> RAGChunkAndSrc:
+    def _load(pdf_path: str, source_id: str) -> dict:
         chunks = load_and_chunk_pdf(pdf_path)
-        return RAGChunkAndSrc(chunks=chunks, source_id=source_id)
+        return RAGChunkAndSrc(chunks=chunks, source_id=source_id).model_dump()
 
 
 
-    def _upsert(chunksAndSrc: RAGChunkAndSrc) -> RAGUpsertResult:
-        chunks = chunksAndSrc.chunks
-        source_id = chunksAndSrc.source_id
+    def _upsert(chunksAndSrc: dict) -> dict:
+        chunks_obj = RAGChunkAndSrc(**chunksAndSrc)
+        chunks = chunks_obj.chunks
+        source_id = chunks_obj.source_id
         vectors = embed_text(chunks)
         ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}")) for i in range(len(chunks))]
         payloads = [{"source": source_id, "text": chunks[i]} for i in range(len(chunks))]
         storage = QdrantStorage()
         storage.upsert(ids, vectors, payloads)
-        return RAGUpsertResult(ingested=len(chunks))
+        return RAGUpsertResult(ingested=len(chunks)).model_dump()
 
-    chunks_and_src = await ctx.step.run("load_and_chunk", lambda: _load(pdf_path, source_id), output_type=RAGChunkAndSrc)
-    ingested = await ctx.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src), output_type=RAGUpsertResult)
+    chunks_and_src = await ctx.step.run("load_and_chunk", lambda: _load(pdf_path, source_id))
+    ingested = await ctx.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src))
 
-    return ingested.model_dump()
+    return ingested
 
 app = FastAPI()
 
