@@ -1,6 +1,60 @@
-## RAGproductionAPP – Deep Technical Documentation and Line‑by‑Line Commentary
+## RAGproductionAPP
 
-This document is a comprehensive, engineer‑level walkthrough of the application, its architecture, and the technical rationale behind key decisions. It includes line‑by‑line or section‑by‑section commentary for each source file, non‑code assets, configuration, and runtime commands.
+Meet a production‑ready, event‑driven RAG pipeline: upload PDFs, embed with Gemini, store in Qdrant, and query with grounded answers.
+
+### 👀 Screenshots
+- Frontend (Streamlit) UI – drag‑and‑drop ingest + QA
+  
+  ![Streamlit UI](screenshots/frontend.png)
+- Inngest Dev Server – function runs, steps, and outputs
+  
+  ![Inngest Dev Server](screenshots/inngest-dev-server.png)
+
+
+### ⚡ Quick Start
+1. Start Qdrant:
+   ```bash
+   docker run -d -p 6333:6333 -v "${PWD}/qdrant_storage:/qdrant/storage" qdrant/qdrant
+   ```
+2. Start FastAPI:
+   ```bash
+   uv run uvicorn main:app --reload
+   ```
+3. Start Inngest dev server:
+   ```bash
+   npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
+   ```
+4. Launch Streamlit UI:
+   ```bash
+   uv run streamlit run streamlit_app.py
+   ```
+5. Upload a PDF, then ask questions.
+
+### ✨ Highlights
+- Event‑driven orchestration with Inngest (observability, retries, step outputs)
+- Qdrant vector store with cosine similarity
+- Gemini for embeddings (text‑embedding‑004, 768‑dim) and generation (gemini‑2.5‑flash)
+- LlamaIndex `SentenceSplitter` chunking (1000/200)
+- Deterministic UUIDv5 chunk IDs for idempotent upserts
+- Built‑in rate limiting (ingest) and throttling (query)
+
+### 🗺️ Architecture at a Glance
+```mermaid
+flowchart LR
+    A[Streamlit UI] -- upload PDF --> B((Inngest Event: rag/ingest_pdf))
+    B --> C[Ingest Function: load, chunk, embed]
+    C --> D[(Qdrant: vectors + payloads)]
+    A -- question --> E((Inngest Event: rag/query_pdf_ai))
+    E --> F[Query Function: embed, search, prompt]
+    F --> G[Gemini LLM]
+    G --> A
+```
+
+---
+
+## What This Doc Covers
+
+This document is a comprehensive, engineer‑level walkthrough of the app and why each choice was made. Detailed sections come later; skim the top, dive as needed.
 
 ---
 
@@ -37,7 +91,6 @@ Create a `.env` file (do not commit real secrets):
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
-GOOGLE_API_KEY=your_google_api_key
 ```
 
 Install dependencies via `uv` (as implied by `pyproject.toml` and `uv.lock`):
@@ -254,6 +307,46 @@ These reflect the minimum services needed for the end‑to‑end flow.
   - Output: `{ answer: str, sources: list[str], num_contexts: int }`
 
 Mount Path: FastAPI integrates Inngest under `/api/inngest`.
+
+---
+
+## Rate Limiting and Throttling
+
+To protect the system from abuse, accidental duplicate work, and to control upstream API costs, the following controls are implemented:
+
+- Ingest Rate Limit
+  - Scope: `rag/ingest_pdf`
+  - Limit: 1 execution per hour per source
+  - Key: `event.data.source_id`
+  - Behavior: Attempts to ingest the same `source_id` multiple times within one hour will be rate‑limited and not reprocessed. This prevents repeated ingestion of the same PDF.
+
+- Query Throttling
+  - Scope: `rag/query_pdf_ai`
+  - Window: 60 seconds
+  - Limit: 10 queries per user per 60 seconds
+  - Burst: 3 (allows up to 3 immediate requests before throttling applies)
+  - Key: `event.data.user_id`
+  - Behavior: Users can make short bursts (up to 3) without delay, while sustained traffic is smoothed to at most 10 per minute per `user_id`.
+
+Usage Notes
+- Ingest rate limiting: The same document (identified by `source_id`) will be accepted once per hour. Re‑ingest after one hour, or use a different `source_id` if appropriate.
+- Query throttling: Include a `user_id` in the event data when triggering queries so per‑user throttling applies. Example payload for the query event:
+
+```json
+{
+  "name": "rag/query_pdf_ai",
+  "data": {
+    "question": "What are the key points in the uploaded document?",
+    "top_k": 5,
+    "user_id": "user-1234"
+  }
+}
+```
+
+Implementation Notes
+- `datetime` is imported to define and interpret time periods for rate limits.
+- Rate limiting on ingest protects against accidental duplicate ingestion and reduces redundant embedding/DB writes.
+- Throttling on query protects the Gemini API from bursty or abusive traffic and ensures fair usage across users.
 
 ---
 
