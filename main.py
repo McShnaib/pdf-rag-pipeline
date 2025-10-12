@@ -8,6 +8,7 @@ from data_loader import load_and_chunk_pdf, embed_text
 from vector_db import QdrantStorage
 import os
 from dotenv import load_dotenv
+import google.generativeai as genai
 
 load_dotenv()
 
@@ -71,25 +72,26 @@ async def query_pdf_ai(ctx: inngest.Context):
         "Answer:"
     )
 
-    adapter = inngest.ai.google.adapter(
-        auth_key=os.getenv("GEMINI_API_KEY"),
-        model="gemini-1.5-flash",
-    )
+    def _call_gemini(prompt: str) -> str:
+        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+        model = genai.GenerativeModel('gemini-1.5-flash')
+        
+        full_prompt = (
+            "You are a helpful assistant that can answer questions about the following context.\n\n"
+            f"{prompt}"
+        )
+        
+        response = model.generate_content(
+            full_prompt,
+            generation_config=genai.types.GenerationConfig(
+                max_output_tokens=1024,
+                temperature=0.3,
+            )
+        )
+        
+        return response.text
 
-    response = await ctx.step.infer(
-        "llm-answer",
-        adapter=adapter,
-        body={
-            "max_tokens": 1024,
-            "temperature": 0.3,
-            "messages": [
-                {"role": "system", "content": "You are a helpful assistant that can answer questions about the following context:"},
-                {"role": "user", "content": user_prompt}
-            ]
-        }
-    )
-
-    answer = response["choices"][0]["message"]["content"].strip()
+    answer = await ctx.step.run("llm-answer", lambda: _call_gemini(user_prompt))
     return {"answer": answer, "sources": found.sources, "num_contexts": len(found.contexts)}
 
 app = FastAPI()
