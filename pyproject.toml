@@ -11,6 +11,7 @@ dependencies = [
     "inngest>=0.5.9",
     "llama-index-core>=0.14.4",
     "llama-index-readers-file>=0.5.4",
+    "pydantic>=2.12.0",
     "qdrant-client>=1.15.1",
     "uvicorn>=0.30.0",
 ]
