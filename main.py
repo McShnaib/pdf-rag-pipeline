@@ -74,7 +74,7 @@ async def query_pdf_ai(ctx: inngest.Context):
 
     def _call_gemini(prompt: str) -> str:
         genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel('gemini-1.5-flash')
+        model = genai.GenerativeModel('gemini-2.5-flash')
         
         full_prompt = (
             "You are a helpful assistant that can answer questions about the following context.\n\n"
