@@ -6,6 +6,10 @@ from custom_types import RAGChunkAndSrc, RAGQueryResult, RAGSearchResult, RAGUps
 import uuid
 from data_loader import load_and_chunk_pdf, embed_text
 from vector_db import QdrantStorage
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 inngest_client = inngest.Inngest(
     app_id="rag_app",
@@ -43,6 +47,51 @@ async def ingest_pdf(ctx: inngest.Context):
 
     return ingested
 
+
+@inngest_client.create_function(
+    fn_id="Query PDF",
+    trigger=inngest.TriggerEvent(event="rag/query_pdf_ai")
+)
+async def query_pdf_ai(ctx: inngest.Context):
+    def _search(question: str, top_k: int = 5):
+        query_vector = embed_text([question])[0]
+        storage = QdrantStorage()
+        found = storage.search(query_vector, top_k)
+        return RAGSearchResult(contexts=found["contexts"], sources=found["sources"]).model_dump()
+    
+    question = ctx.event.data["question"]
+    top_k = ctx.event.data.get("top_k", 5)
+    found_dict = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
+    found = RAGSearchResult(**found_dict)
+    context_block = "\n\n".join(f"- {c}" for c in found.contexts)
+    user_prompt = (
+        "use the following context to answer the question:\n\n"
+        f"{context_block}\n\n"
+        f"Question: {question}\n\n"
+        "Answer:"
+    )
+
+    adapter = inngest.ai.google.adapter(
+        auth_key=os.getenv("GEMINI_API_KEY"),
+        model="gemini-1.5-flash",
+    )
+
+    response = await ctx.step.infer(
+        "llm-answer",
+        adapter=adapter,
+        body={
+            "max_tokens": 1024,
+            "temperature": 0.3,
+            "messages": [
+                {"role": "system", "content": "You are a helpful assistant that can answer questions about the following context:"},
+                {"role": "user", "content": user_prompt}
+            ]
+        }
+    )
+
+    answer = response["choices"][0]["message"]["content"].strip()
+    return {"answer": answer, "sources": found.sources, "num_contexts": len(found.contexts)}
+
 app = FastAPI()
 
-inngest.fast_api.serve(app, inngest_client, functions=[ingest_pdf])
+inngest.fast_api.serve(app, inngest_client, functions=[ingest_pdf, query_pdf_ai])
