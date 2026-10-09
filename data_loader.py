@@ -25,13 +25,13 @@ def load_and_chunk_pdf(path: str):
 
     return chunks
 
-def embed_text(texts: list[str]) -> list[list[float]]:
+def embed_text(texts: list[str], task_type: str = "retrieval_document") -> list[list[float]]:
     embeddings = []
     for text in texts:
         result = genai.embed_content(
             model=embed_model,
             content=text,
-            task_type="retrieval_document"
+            task_type=task_type
         )
         embeddings.append(result['embedding'])
     

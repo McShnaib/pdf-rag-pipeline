@@ -36,8 +36,6 @@ async def ingest_pdf(ctx: inngest.Context):
         chunks = load_and_chunk_pdf(pdf_path)
         return RAGChunkAndSrc(chunks=chunks, source_id=source_id).model_dump()
 
-
-
     def _upsert(chunksAndSrc: dict) -> dict:
         chunks_obj = RAGChunkAndSrc(**chunksAndSrc)
         chunks = chunks_obj.chunks
@@ -67,7 +65,7 @@ async def ingest_pdf(ctx: inngest.Context):
 )
 async def query_pdf_ai(ctx: inngest.Context):
     def _search(question: str, top_k: int = 5):
-        query_vector = embed_text([question])[0]
+        query_vector = embed_text([question], task_type="retrieval_query")[0]
         storage = QdrantStorage()
         found = storage.search(query_vector, top_k)
         return RAGSearchResult(contexts=found["contexts"], sources=found["sources"]).model_dump()
