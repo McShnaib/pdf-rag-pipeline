@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 import time
+import uuid
 
 import streamlit as st
 import inngest
@@ -226,15 +227,21 @@ async def send_rag_ingest_event(pdf_path: Path) -> None:
     )
 
 
+if "user_id" not in st.session_state:
+    st.session_state.user_id = str(uuid.uuid4())
+
 st.title("Upload a PDF to Ingest")
 uploaded = st.file_uploader("Choose a PDF", type=["pdf"], accept_multiple_files=False)
 
-if uploaded is not None:
+if uploaded is not None and st.session_state.get("ingested_file") != uploaded.file_id:
     with st.spinner("Uploading and triggering ingestion..."):
         path = save_uploaded_pdf(uploaded)
         asyncio.run(send_rag_ingest_event(path))
         time.sleep(0.3)
-    st.success(f"Triggered ingestion for: {path.name}")
+    st.session_state.ingested_file = uploaded.file_id
+
+if uploaded is not None:
+    st.success(f"Triggered ingestion for: {uploaded.name}")
     st.caption("You can upload another PDF if you like.")
 
 st.divider()
@@ -249,6 +256,7 @@ async def send_rag_query_event(question: str, top_k: int) -> None:
             data={
                 "question": question,
                 "top_k": top_k,
+                "user_id": st.session_state.user_id,
             },
         )
     )
@@ -262,7 +270,7 @@ def _inngest_api_base() -> str:
 
 def fetch_runs(event_id: str) -> list[dict]:
     url = f"{_inngest_api_base()}/events/{event_id}/runs"
-    resp = requests.get(url)
+    resp = requests.get(url, timeout=10)
     resp.raise_for_status()
     data = resp.json()
     return data.get("data", [])
