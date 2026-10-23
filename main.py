@@ -2,7 +2,7 @@ import logging
 from fastapi import FastAPI
 import inngest
 import inngest.fast_api
-from custom_types import RAGChunkAndSrc, RAGQueryResult, RAGSearchResult, RAGUpsertResult
+from custom_types import RAGChunkAndSrc, RAGSearchResult, RAGUpsertResult
 import uuid
 from data_loader import load_and_chunk_pdf, embed_text
 from vector_db import QdrantStorage

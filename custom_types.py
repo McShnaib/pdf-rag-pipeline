@@ -1,5 +1,4 @@
 import pydantic
-import pydantic_core
 
 class RAGChunkAndSrc(pydantic.BaseModel):
     chunks: list[str]
