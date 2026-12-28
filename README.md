@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/McShnaib/RAGproductionAPP/actions/workflows/ci.yml"><img src="https://github.com/McShnaib/RAGproductionAPP/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/McShnaib/pdf-rag-pipeline/actions/workflows/ci.yml"><img src="https://github.com/McShnaib/pdf-rag-pipeline/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-1971c2" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/API-FastAPI-e8590c" alt="FastAPI">
   <img src="https://img.shields.io/badge/workflows-Inngest-1971c2" alt="Inngest">
@@ -31,8 +31,8 @@ Upload a PDF, ask a question, and get an answer based on the document, with its 
 You need [uv](https://docs.astral.sh/uv/), Docker, Node.js and a [Gemini API key](https://aistudio.google.com/apikey).
 
 ```bash
-git clone https://github.com/McShnaib/RAGproductionAPP.git
-cd RAGproductionAPP
+git clone https://github.com/McShnaib/pdf-rag-pipeline.git
+cd pdf-rag-pipeline
 uv sync
 cp .env.example .env      # then add your key
 ```
